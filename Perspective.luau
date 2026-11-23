@@ -48,10 +48,11 @@ local PointRE : RemoteEvent = SystemBindablesF:WaitForChild("Point")
 -------------------------- Constants
 ------ Camera
 local DEFAULT_UPDATE_SPEED = 0.25
+local PERSPECTIVE_CHANGE_COOLDOWN = 0.5
 
 local FIRST_PERSON_CAMERA_DISTS = {
-	MIN = 1.5,
-	ACTIVATION = 3,
+	MIN = 0.25,
+	ACTIVATION = 2.5,
 }
 
 ------ Mouse
@@ -68,7 +69,7 @@ local HUMANOID_CAMERA_OFFSETS = {
 	-- First person
 	FIRST_PERSON_IDLE = Vector3.new(0, 0, -0.45),
 	FIRST_PERSON_WALKING = Vector3.new(0, -0.1, -0.4),
-	FIRST_PERSON_SPRINTING = Vector3.new(0, -0.1, -0.6),
+	FIRST_PERSON_SPRINTING = Vector3.new(0, -0.15, -0.6),
 	
 	-- Third person
 	THIRD_PERSON = Vector3.new(0, 0, 0),
@@ -101,8 +102,11 @@ local updateSpeed = DEFAULT_UPDATE_SPEED
 
 
 ------ Perspective & Input
-local isZooming = false
+local isFirstPerson = false
 local isChangingPOV = false
+
+local isZooming = false
+local zoomDirection = 0 -- NOTE: 1 = zoom in, -1 = zoom out
 
 
 ------ Character
@@ -152,8 +156,10 @@ function checkScrollWheel(input : InputObject, gameProcessedEvent : boolean)
 	
 	if isMouseWheel then
 		isZooming = input.Position.Z ~= 0
-		task.wait()
+		zoomDirection = math.clamp(input.Position.Z * 1000, -1, 1)
+		task.wait(0.03)
 		isZooming = false
+		zoomDirection = 0
 	end
 end
 
@@ -164,8 +170,10 @@ function checkTouchPinch(positions : {}, scale : number, velocity : number, stat
 	
 	if state == Enum.UserInputState.Change then
 		isZooming = scale ~= 1
-		task.wait()
+		zoomDirection = math.clamp((scale - 1) * 1000, -1, 1)
+		task.wait(0.03)
 		isZooming = false
+		zoomDirection = 0
 	end
 end
 
@@ -188,10 +196,19 @@ end
 Humanoid.Changed:Connect(getCharacterState)
 
 
+-- Get if a tool is equipped. Returns boolean and the tool
+function getToolEquipped() : boolean
+	
+	------ Tool
+	local Tool = Character:FindFirstChildOfClass("Tool")
+	
+	return Tool ~= nil, Tool
+end
+
 
 -------------------------- Camera State Machine
 
---
+-- Get the current camera state and set values accordingly
 function setCameraState(): boolean
 	
 	------ Get Camera 
@@ -200,28 +217,35 @@ function setCameraState(): boolean
 	
 	------ Get distance from head and camera
 	local distance = getCameraDistance()
-	local isFirstPerson = distance <= FIRST_PERSON_CAMERA_DISTS.MIN
-	local isActivateFirstPerson = distance <= FIRST_PERSON_CAMERA_DISTS.ACTIVATION
+	local isInFirstPersonDist = distance <= FIRST_PERSON_CAMERA_DISTS.MIN
+	local isActivateFirstPerson = distance <= FIRST_PERSON_CAMERA_DISTS.ACTIVATION and isZooming
 	
 	
 	------ Flash-zoom the camera if it is changing POVs
+	-- NOTE: the major isFirstPerson state only changes in THIS function block
 	task.spawn(function()
+		
 		if isChangingPOV or not isZooming then return end
 		
-		------ Change camera state if it is different from the current state\
-		if not isFirstPerson and Player:GetAttribute("IsFirstPerson") then	
+		------ Change camera state if it is different from the current state
+		-- If camera but state is in first person
+		if zoomDirection < 0 and Player:GetAttribute("IsFirstPerson") then	
 			isChangingPOV = true
+			isFirstPerson = false
 			
 			Player.CameraMinZoomDistance = FIRST_PERSON_CAMERA_DISTS.ACTIVATION + 1
-			task.wait(0.5)
+			task.wait(PERSPECTIVE_CHANGE_COOLDOWN)
 			Player.CameraMinZoomDistance = 0.5
 			
-		elseif isActivateFirstPerson and not Player:GetAttribute("IsFirstPerson") then
+		-- If camera is close enough to be in first person but state is not in first person
+		elseif isActivateFirstPerson and zoomDirection > 0 and not Player:GetAttribute("IsFirstPerson") then 
 			isChangingPOV = true
-
+			isFirstPerson = true
+			
 			Player.CameraMode = Enum.CameraMode.LockFirstPerson
-			task.wait(0.5)
+			task.wait(PERSPECTIVE_CHANGE_COOLDOWN)
 			Player.CameraMode = Enum.CameraMode.Classic
+			
 		end
 		
 		isChangingPOV = false
@@ -229,9 +253,9 @@ function setCameraState(): boolean
 	
 	
 	------ State logic
-	Player:SetAttribute("IsFirstPerson", isActivateFirstPerson) -- Using activated value will prevent sputtering due to values being too close
+	Player:SetAttribute("IsFirstPerson", isFirstPerson) -- Using activated value will prevent sputtering due to values being too close
 	
-	if isActivateFirstPerson then
+	if isFirstPerson then
 		Humanoid.CameraOffset = Humanoid.CameraOffset:Lerp(
 			HUMANOID_CAMERA_OFFSETS.FIRST_PERSON_IDLE + (HUMANOID_CAMERA_OFFSETS.FIRST_PERSON_NECK_REACH_Y * (math.deg(camToOrienX) / -80)) 
 			+ if isMoving and MovementSpeed <= StarterPlayer.CharacterWalkSpeed + 1 then -- Walking
@@ -300,6 +324,10 @@ function onFrame(dt : number)
 		= setCameraState()
 	
 	
+	------ Character
+	local isToolEquipped, toolEquipped = getToolEquipped()
+	
+	
 	------ Neck
 	local neckPitch = math.pi/2 + math.clamp(camToOrienX, math.rad(-55), math.rad(65))
 	
@@ -311,7 +339,7 @@ function onFrame(dt : number)
 	
 	
 	------ First person
-	if isFirstPerson then
+	if isFirstPerson and (toolEquipped) then
 		joints.RS.C0 = joints.RS.C0:lerp((cameraCF * CFrame.new(1, -1, 0)):toObjectSpace(Torso.CFrame):inverse() * CFrame.Angles(0, math.pi/2, 0), alpha)
 		joints.LS.C0 = joints.LS.C0:lerp((cameraCF * CFrame.new(-1, -1, 0)):toObjectSpace(Torso.CFrame):inverse() * CFrame.Angles(0, -math.pi/2, 0), alpha)
 		
