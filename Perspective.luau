@@ -19,8 +19,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 -------------------------- Player
 local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
 local Mouse = Player:GetMouse()
 local Camera = workspace.CurrentCamera
+
 
 ------ Character
 local Character = Player.Character or Player.CharacterAdded:Wait()
@@ -55,6 +58,10 @@ function onCharacterAdded(char)
 end
 
 Player.CharacterAdded:Connect(onCharacterAdded)
+
+
+------ Gui
+local ThumbstickRegion : Frame = script:FindFirstChild("ThumbstickRegion")
 
 
 -------------------------- Bindables
@@ -163,6 +170,49 @@ end]]
 
 
 
+------ Gui
+
+-- Check if a touch position is inside a gui object
+local function isPointInGui(point: Vector2, guiObject: GuiObject): boolean
+	if not guiObject or not guiObject.Visible then
+		return false
+	end
+
+	local pos = guiObject.AbsolutePosition
+	local size = guiObject.AbsoluteSize
+
+	return point.X >= pos.X and point.X <= (pos.X + size.X)
+		and point.Y >= pos.Y and point.Y <= (pos.Y + size.Y)
+end
+
+
+-- Get the current thumbstick frame and joystick
+local function getThumbstick(): GuiObject?
+	
+	------ Get touch gui
+	local TouchGui = PlayerGui:FindFirstChild("TouchGui")
+	local ControlFrame = TouchGui and TouchGui:FindFirstChild("TouchControlFrame")
+	if not ControlFrame then return nil end
+	
+	
+	------ Get thumbstick frame and joystick
+	local ThumbstickFrame = ControlFrame:FindFirstChild("DynamicThumbstickFrame") 
+		or ControlFrame:FindFirstChild("ThumbstickRegion") 
+		or ThumbstickRegion:Clone()
+	
+	ThumbstickFrame.Parent = ControlFrame
+	
+	
+	local Joystick = ThumbstickFrame and ThumbstickFrame:FindFirstChild("ThumbstickEnd")
+		or ThumbstickFrame and ThumbstickFrame:FindFirstChild("StickImage")
+
+
+	------ Return the thumbstick frame and joystick
+	return ThumbstickFrame, Joystick
+end
+
+
+
 -------------------------- State checks
 
 ------ Input
@@ -184,10 +234,24 @@ function checkScrollWheel(input : InputObject, gameProcessedEvent : boolean)
 end
 
 -- Check for zooming on touch screen
-function checkTouchPinch(positions : {}, scale : number, velocity : number, state : Enum.UserInputState, gameProcessedEvent : boolean)
+function checkTouchPinch(touchPositions : {}, scale : number, velocity : number, state : Enum.UserInputState, gameProcessedEvent : boolean)
 	
 	if gameProcessedEvent then return end
 	
+	
+	------ Check for thumbstick bounds
+	local ThumbstickFrame : Frame, Joystick : ImageLabel = getThumbstick()
+	
+	if ThumbstickFrame or Joystick then
+		for _, pos in touchPositions do
+			if isPointInGui(pos, ThumbstickFrame) or isPointInGui(pos, Joystick) then
+				return
+			end
+		end
+	end
+	
+	
+	------ Zoom logic!
 	if state == Enum.UserInputState.Change then
 		isZooming = scale ~= 1
 		zoomDirection = math.clamp((scale - 1) * 1000, -1, 1)
