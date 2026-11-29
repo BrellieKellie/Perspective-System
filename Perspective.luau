@@ -22,6 +22,7 @@ local Player = Players.LocalPlayer
 local Mouse = Player:GetMouse()
 local Camera = workspace.CurrentCamera
 
+------ Character
 local Character = Player.Character or Player.CharacterAdded:Wait()
 
 local Humanoid : Humanoid = Character:WaitForChild("Humanoid")
@@ -35,6 +36,25 @@ local joints = {
 	RS = Torso:WaitForChild("Right Shoulder") :: Motor6D,
 	LS = Torso:WaitForChild("Left Shoulder") :: Motor6D,
 }
+
+
+------ Re-define character instances on respawn
+function onCharacterAdded(char)
+	Character = char
+	Humanoid = Character:WaitForChild("Humanoid")
+	HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+	
+	Head = Character:WaitForChild("Head")
+	Torso = Character:WaitForChild("Torso")
+	
+	joints = {
+		Neck = Torso:WaitForChild("Neck") :: Motor6D,
+		RS = Torso:WaitForChild("Right Shoulder") :: Motor6D,
+		LS = Torso:WaitForChild("Left Shoulder") :: Motor6D,
+	}
+end
+
+Player.CharacterAdded:Connect(onCharacterAdded)
 
 
 -------------------------- Bindables
