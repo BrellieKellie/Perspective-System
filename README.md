@@ -8,4 +8,6 @@ Features:
 - First person arms and neck joint interpolation 
 - Directional point syncing with other clients
 
-Best placed in StarterPlayer -> StarterPlayerScripts
+Best placed:
+PerspectiveClient.luau: StarterPlayer -> StarterPlayerScripts
+PerspectiveServer.luau: ServerScriptService
