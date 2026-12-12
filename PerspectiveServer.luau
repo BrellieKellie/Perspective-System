@@ -14,9 +14,6 @@ local Players = game:GetService("Players")
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
---// Constants
-const UPDATE_RATE = 1 / 10
-
 --// Replicated Storage
 local RSBindablesF = ReplicatedStorage:WaitForChild("Bindables")
 local SystemBindablesF = RSBindablesF:WaitForChild("PerspectiveSystem")
