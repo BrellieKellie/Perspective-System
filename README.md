@@ -9,5 +9,5 @@ Features:
 - Directional point syncing with other clients
 
 Best placed:
-- LocalPerspective.luau: StarterPlayer -> StarterPlayerScripts
+- PerspectiveClient.luau: StarterPlayer -> StarterPlayerScripts
 - PerspectiveServer.luau: ServerScriptService
